@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7. gün izlenme tahmini — model doğruluk raporu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --gece:#1A1750;
+  --gece-acik:#2E2A78;
+  --zemin:#EFF0FA;
+  --panel:#FFFFFF;
+  --murekkep:#15182E;
+  --soluk:#6A6F8E;
+  --cizgi:#D8DAEE;
+  --tahmin:#4B3FE4;
+  --isabet:#00A67E;
+  --yuksek:#E0367F;
+  --dusuk:#0BA5C7;
+  --vurgu:#FFC53D;
+}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+
+body{
+  margin:0;background:var(--zemin);color:var(--murekkep);
+  font-family:'Inter Tight',system-ui,sans-serif;
+  font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;
+}
+
+.sarma{max-width:960px;margin:0 auto;padding:0 20px}
+
+/* ---------------- kapak ---------------- */
+.kapak{
+  background:var(--gece);color:#fff;
+  padding:52px 0 44px;margin-bottom:44px;
+  position:relative;overflow:hidden;
+}
+.kapak::after{
+  content:"";position:absolute;right:-120px;top:-120px;
+  width:420px;height:420px;border-radius:50%;
+  background:var(--gece-acik);opacity:.55;
+}
+.kapak .sarma{position:relative;z-index:1}
+
+.goz{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--vurgu);
+}
+h1{
+  font-family:'Bricolage Grotesque',sans-serif;
+  font-weight:800;font-size:clamp(32px,6.4vw,58px);
+  line-height:1;letter-spacing:-.03em;
+  margin:14px 0 0;max-width:15ch;
+}
+h1 em{font-style:normal;color:var(--vurgu)}
+.giris{margin:20px 0 0;max-width:54ch;color:#C9CBEA;font-size:17px}
+
+.metrikler{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:12px;margin-top:36px;
+}
+.metrik{
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:14px;padding:16px 18px;
+}
+.metrik dt{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  color:#A5A8D6;margin:0;
+}
+.metrik dd{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:clamp(24px,4.4vw,32px);font-weight:700;
+  letter-spacing:-.035em;margin:6px 0 0;color:#fff;
+}
+.metrik p{font-size:12.5px;color:#9FA2D0;margin:1px 0 0;line-height:1.35}
+
+/* ---------------- imza: mesafe ---------------- */
+.bolum-bas{
+  display:flex;justify-content:space-between;align-items:baseline;
+  gap:14px;flex-wrap:wrap;margin:0 0 4px;
+}
+.bolum-bas h2{
+  font-family:'Bricolage Grotesque',sans-serif;
+  font-weight:600;font-size:24px;letter-spacing:-.02em;margin:0;
+}
+.ipucu{
+  font-family:'IBM Plex Mono',monospace;font-size:11px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--soluk);
+}
+
+.eksen{
+  position:relative;height:20px;margin:22px 0 6px;
+  font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--soluk);
+}
+.eksen span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+
+.satirlar{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+
+.satir{
+  background:var(--panel);border:1px solid var(--cizgi);
+  border-radius:14px;overflow:hidden;
+}
+.satir.acik{border-color:var(--tahmin);box-shadow:0 6px 22px rgba(75,63,228,.13)}
+
+.dugme{
+  display:block;width:100%;text-align:left;
+  background:none;border:0;padding:14px 16px 16px;
+  font:inherit;color:inherit;cursor:pointer;
+}
+.dugme:hover{background:#F7F7FE}
+.dugme:focus-visible{outline:2px solid var(--tahmin);outline-offset:-3px}
+
+.satir-ust{
+  display:flex;align-items:center;gap:11px;margin-bottom:11px;
+}
+.avatar{
+  width:36px;height:36px;flex:none;border-radius:50%;
+  object-fit:cover;background:var(--zemin);
+  display:grid;place-items:center;
+  font-family:'Bricolage Grotesque',sans-serif;
+  font-weight:600;font-size:14px;color:#fff;
+  box-shadow:0 0 0 2px var(--panel), 0 0 0 4px var(--halka);
+}
+.kanal{font-weight:600;font-size:15.5px;flex:1;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rozet{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:13.5px;font-weight:700;white-space:nowrap;
+  padding:4px 9px;border-radius:999px;color:#fff;
+}
+
+.pist{position:relative;height:24px}
+.pist::before{
+  content:"";position:absolute;left:0;right:0;top:12px;
+  height:2px;border-radius:2px;background:var(--cizgi);
+}
+.mesafe{
+  position:absolute;top:10px;height:4px;border-radius:3px;
+  transform-origin:var(--kaynak) center;
+}
+.nokta{position:absolute;top:12px;width:12px;height:12px;margin:-6px 0 0 -6px}
+.nokta.tahmin{
+  border:3px solid var(--tahmin);border-radius:50%;background:var(--panel);
+}
+.nokta.gercek{background:var(--murekkep);border-radius:2px;transform:rotate(45deg)}
+
+/* ---------------- detay ---------------- */
+.detay{display:none;padding:0 16px 18px}
+.satir.acik .detay{display:block}
+
+.sayilar{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px;
+}
+.sayilar div{
+  background:var(--zemin);border-radius:10px;padding:10px 12px;
+}
+.sayilar dt{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--soluk);margin:0;
+}
+.sayilar dd{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:16px;font-weight:700;margin:3px 0 0;letter-spacing:-.02em;
+}
+.yorum{font-size:14.5px;color:#454A6B;margin:0 0 14px;max-width:62ch}
+.baglantilar{display:flex;gap:9px;flex-wrap:wrap}
+.baglantilar a{
+  font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;
+  text-decoration:none;color:#fff;background:var(--murekkep);
+  padding:8px 13px;border-radius:999px;
+}
+.baglantilar a.ikincil{background:var(--panel);color:var(--murekkep);
+  border:1px solid var(--cizgi)}
+.baglantilar a:hover{background:var(--tahmin);color:#fff;border-color:var(--tahmin)}
+.baglantilar a:focus-visible{outline:2px solid var(--tahmin);outline-offset:2px}
+
+.gosterge{
+  display:flex;gap:22px;flex-wrap:wrap;
+  font-size:13px;color:var(--soluk);margin-top:18px;
+}
+.gosterge span{display:flex;align-items:center;gap:8px}
+.ornek{width:12px;height:12px;flex:none}
+.ornek.t{border:3px solid var(--tahmin);border-radius:50%}
+.ornek.g{background:var(--murekkep);transform:rotate(45deg);border-radius:2px}
+
+/* ---------------- yöntem ---------------- */
+.yontem{margin-top:60px}
+.yontem h2{
+  font-family:'Bricolage Grotesque',sans-serif;
+  font-weight:600;font-size:24px;letter-spacing:-.02em;margin:0 0 18px;
+}
+.kartlar{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.kart{
+  background:var(--panel);border:1px solid var(--cizgi);
+  border-radius:14px;padding:18px 20px;
+}
+.kart h3{
+  font-size:14px;font-weight:600;margin:0 0 8px;
+  display:flex;align-items:center;gap:9px;
+}
+.kart h3::before{
+  content:"";width:9px;height:9px;border-radius:50%;
+  background:var(--nokta-renk,var(--tahmin));flex:none;
+}
+.kart p{margin:0;font-size:14.5px;color:#454A6B;line-height:1.55}
+.kart code{
+  font-family:'IBM Plex Mono',monospace;font-size:13px;
+  background:var(--zemin);padding:1px 6px;border-radius:5px;
+}
+
+/* ---------------- künye ---------------- */
+.kunye{
+  margin-top:60px;background:var(--gece);color:#fff;
+  border-radius:18px;padding:34px 30px;text-align:center;
+}
+.kunye .goz{color:var(--vurgu)}
+.isimler{
+  display:flex;justify-content:center;gap:14px;flex-wrap:wrap;
+  margin:16px 0 0;
+}
+.isim{
+  font-family:'Bricolage Grotesque',sans-serif;
+  font-weight:600;font-size:clamp(19px,3.4vw,26px);letter-spacing:-.02em;
+}
+.ayrac{color:var(--vurgu);font-size:22px;line-height:1.2}
+.kunye p{
+  margin:16px auto 0;max-width:48ch;font-size:13px;color:#9FA2D0;
+  font-family:'IBM Plex Mono',monospace;line-height:1.6;
+}
+
+footer{padding:26px 0 46px;text-align:center;
+  font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--soluk)}
+
+/* ---------------- duyarlı ---------------- */
+@media (max-width:680px){
+  .metrikler{grid-template-columns:1fr;gap:9px}
+  .metrik{display:flex;align-items:baseline;gap:12px;padding:12px 16px}
+  .metrik dt{flex:1}
+  .metrik dd{font-size:22px;margin:0}
+  .metrik p{display:none}
+  .sayilar{grid-template-columns:repeat(2,1fr)}
+  .kartlar{grid-template-columns:1fr}
+  .kanal{font-size:14.5px}
+}
+
+/* ---------------- hareket ---------------- */
+@media (prefers-reduced-motion:no-preference){
+  .satir{transition:border-color .18s ease, box-shadow .18s ease}
+  .dugme{transition:background .15s ease}
+  .baglantilar a{transition:background .15s ease, color .15s ease}
+  .mesafe{animation:uza .7s cubic-bezier(.22,1,.36,1) both}
+  .nokta.gercek{animation:bel .4s ease both}
+  .satir{animation:gir .5s ease both}
+  @keyframes uza{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @keyframes bel{from{opacity:0}to{opacity:1}}
+  @keyframes gir{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
+</style>
+</head>
+<body>
+
+<div class="kapak">
+  <div class="sarma">
+    <p class="goz">Makine öğrenmesi · doğruluk raporu · Microsoft Summer Internship 2026</p>
+    <h1>İlk 24 saat, <em>7. günü</em> ne kadar ele veriyor?</h1>
+    <p class="giris">
+      Bir video yayınlandığı anda saat başı izlenme, beğeni ve yorum sayısı
+      kaydediliyor. 24. saatte model devreye girip o videonun 7. gündeki
+      izlenmesini tahmin ediyor. Aşağıda tahminlerin gerçekle arasındaki
+      mesafe var.
+    </p>
+    <dl class="metrikler">
+      <div class="metrik">
+        <dt>Ortalama sapma</dt>
+        <dd>%14,9</dd>
+        <p>456 videonun tamamında</p>
+      </div>
+      <div class="metrik">
+        <dt>±%20 içinde</dt>
+        <dd>%72,6</dd>
+        <p>tahminlerin isabet oranı</p>
+      </div>
+      <div class="metrik">
+        <dt>Veri kümesi</dt>
+        <dd>456 / 45</dd>
+        <p>video / kanal</p>
+      </div>
+    </dl>
+  </div>
+</div>
+
+<div class="sarma">
+
+  <section>
+    <div class="bolum-bas">
+      <h2>Tahmin ile gerçek arasındaki mesafe</h2>
+      <span class="ipucu">satıra tıkla</span>
+    </div>
+    <div class="eksen" id="eksen"></div>
+    <ul class="satirlar" id="satirlar"></ul>
+    <div class="gosterge">
+      <span><i class="ornek t"></i> modelin tahmini</span>
+      <span><i class="ornek g"></i> gerçek 7. gün izlenmesi</span>
+      <span>çizgi uzadıkça hata büyür</span>
+    </div>
+  </section>
+
+  <section class="yontem">
+    <h2>Model ne yapıyor</h2>
+    <div class="kartlar">
+      <article class="kart" style="--nokta-renk:var(--tahmin)">
+        <h3>Çarpanı tahmin ediyor</h3>
+        <p>Model doğrudan izlenme sayısı üretmiyor;
+          <code>7. gün ÷ 24. saat</code> çarpanını tahmin ediyor. Böylece
+          3 binlik videoyla 300 binlik video aynı ölçekte öğreniliyor.
+          Bu veri setinde çarpanın ortancası 1,66.</p>
+      </article>
+      <article class="kart" style="--nokta-renk:var(--isabet)">
+        <h3>En güçlü sinyal: beğeni ivmesi</h3>
+        <p>Kullanılan yöntem LightGBM. Belirleyici olan, beğenilerin son
+          saatlerde hâlâ gelip gelmediği — 24. saatte hız kesmemiş video
+          7. güne kadar çok daha uzağa gidiyor.</p>
+      </article>
+      <article class="kart" style="--nokta-renk:var(--vurgu)">
+        <h3>Dürüst ölçüm</h3>
+        <p>Skorlar kanal bazlı çapraz doğrulamayla alındı: bir videoyu
+          tahmin eden model o kanalın hiçbir videosunu görmemişti. Kanal
+          ayrımı yapılmadığında sapma %11,5 çıkıyordu; aradaki fark kanal
+          ezberiydi ve rapora dahil edilmedi.</p>
+      </article>
+      <article class="kart" style="--nokta-renk:var(--dusuk)">
+        <h3>Bilinen zayıf nokta</h3>
+        <p>İlk gün sessiz kalıp sonradan patlayan videolar. Model tahmini 24. saatte yapıyor ve o an elinde sadece ilk günün verisi var, sonradan gelecek patlamanın henüz hiçbir izi yok. Bu yüzden bu videoları düşük tahmin ediyor. Örneklerin arasında bilerek bırakıldı.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="kunye">
+    <p class="goz">Projeyi yapanlar</p>
+    <div class="isimler">
+      <span class="isim">Ali Kuh</span>
+      <span class="ayrac">·</span>
+      <span class="isim">Esra Sahilli</span>
+    </div>
+    <p>
+      Veri toplama n8n ile · Model LightGBM ·
+      Tahminlerin hiçbiri modelin kendi eğitim verisi üzerinde üretilmedi
+    </p>
+  </section>
+
+</div>
+
+<footer>YouTube Data API kayıtları üzerinden hazırlanmıştır</footer>
+
+<script>
+const VERI = [
+ {video_id:"Vb8Y2FPWXg4",kanal_id:"UCJLOwrktwJjwdJPwSTxUqZQ",kanal:"Sempatuco",foto:"https://yt3.googleusercontent.com/48KCs8XdS4Zm4ktKgLACSUY2-VO5qHLOHr8oTYqcUIgHc2InUBPufXvG5jeNfWmK_eBmJY4r=s160-c-k-c0x00ffffff-no-rj",v24:146696,tahmin:258586,gercek:315316,hata:-18.0},
+ {video_id:"3D94RQts6dE",kanal_id:"UCPaAlCadSjv46m1v7seuS1A",kanal:"Vural Üzül",foto:"https://yt3.googleusercontent.com/OsvQQ1pFuTbTQyLumEXM7vVMR735kyURq6kfnQBHmDtBxBKjPJ2ugcSP991tV5-YdS74QXSODZ4=s160-c-k-c0x00ffffff-no-rj",v24:80921,tahmin:144846,gercek:144759,hata:0.1},
+ {video_id:"F9seoXHAs8M",kanal_id:"UCHA_Ac7zHPCxQi3ZBbkBLvA",kanal:"Ümidi",foto:"https://yt3.googleusercontent.com/Hd9OIv7aLAPsnKANwo_eT3DwNdbMSvQpqync-V1AOHtuvv8vv8T_pLz7AHBXLTnTI_HZf0N2zQ=s160-c-k-c0x00ffffff-no-rj",v24:76810,tahmin:122007,gercek:123057,hata:-0.8},
+ {video_id:"AfiklaLUJZw",kanal_id:"UCJFPP3l4MVWmtwLWYOp3BVA",kanal:"Minecraft Evi",foto:"https://yt3.googleusercontent.com/ytc/AIdro_mIKIOVisorROEA6_ybeaA-bwZTO6tOPcshQ7qRryMriRk=s160-c-k-c0x00ffffff-no-rj",v24:20534,tahmin:32095,gercek:35944,hata:-10.7},
+ {video_id:"Ihs5vocDFZY",kanal_id:"UCUGkSxaVP_65NyK8fUqPRIg",kanal:"Easter GamersTv",foto:"https://yt3.googleusercontent.com/abM7jeW3HPaQBIGm2zGLWqrJf3NNXyykhaO-qZmoIpbRiWaYPE6BmCXN_nIlMzhIIwaEZF8P=s160-c-k-c0x00ffffff-no-rj",v24:15806,tahmin:26911,gercek:27577,hata:-2.4},
+ {video_id:"9ZURm7iHE24",kanal_id:"UCrKw3itf6oZ8RUX8Dw57w1g",kanal:"Emrecraft",foto:"https://yt3.googleusercontent.com/C9N0VqNYBGBBJ00rOpEP0B7L2DoH2J2CloHYm4vEVIDhnLjbICl6jBiI3caXOphv4z7SqxzjJUg=s160-c-k-c0x00ffffff-no-rj",v24:9749,tahmin:15793,gercek:26589,hata:-40.6},
+ {video_id:"x8_d1x_Tcog",kanal_id:"UCk0kc_whzgsWsirxKObstIg",kanal:"Dızcı Eray",foto:"https://yt3.googleusercontent.com/eXjRl6ODCydPZkUI-B7liKZFaryt1i1083tWnmAZKBNRmWO7ElPvA_CojWrBqUjj-qqD-e-n=s160-c-k-c0x00ffffff-no-rj",v24:1654,tahmin:3125,gercek:16349,hata:-80.9},
+ {video_id:"gcmmjXV1sSM",kanal_id:"UC0wx0MSiwFa-sL57cXSQumQ",kanal:"Bambi WR",foto:"https://yt3.googleusercontent.com/ytc/AIdro_lWLQXTSZJhxL1wl-Aa-Rv0IUgTnODWliRCekEtnYAu4Q=s160-c-k-c0x00ffffff-no-rj",v24:4750,tahmin:7485,gercek:7424,hata:0.8},
+ {video_id:"tiZNvQxJp28",kanal_id:"UCk0kc_whzgsWsirxKObstIg",kanal:"Dızcı Eray",foto:"https://yt3.googleusercontent.com/eXjRl6ODCydPZkUI-B7liKZFaryt1i1083tWnmAZKBNRmWO7ElPvA_CojWrBqUjj-qqD-e-n=s160-c-k-c0x00ffffff-no-rj",v24:1503,tahmin:2398,gercek:6608,hata:-63.7},
+ {video_id:"jjGsBp41ngY",kanal_id:"UCH6xp2Jln9OlWV8s9ldvXdg",kanal:"Burak Oyunda",foto:"https://yt3.googleusercontent.com/ytc/AIdro_mbEryDvdpaml4hNzYVJ9nS9rXpIKoQSOQRXjagI1xtneo=s160-c-k-c0x00ffffff-no-rj",v24:2261,tahmin:3577,gercek:3155,hata:13.4}
+];
+
+const ALT = 1000, UST = 500000;
+const log = v => Math.log10(Math.max(v, ALT));
+const konum = v => ((log(v) - log(ALT)) / (log(UST) - log(ALT))) * 100;
+
+const bicim = new Intl.NumberFormat("tr-TR");
+const kisa = v => v >= 1e6 ? (v/1e6).toFixed(1).replace(".", ",") + " M"
+                : v >= 1e3 ? Math.round(v/1e3) + " B" : String(v);
+const yzd = h => (h > 0 ? "+" : "") + String(h).replace(".", ",") + "%";
+
+function renk(h){
+  const m = Math.abs(h);
+  if (m <= 5) return "var(--isabet)";
+  return h > 0 ? "var(--yuksek)" : "var(--dusuk)";
+}
+
+function basHarf(ad){
+  return ad.trim().split(/\s+/).slice(0, 2).map(k => k[0]).join("").toLocaleUpperCase("tr");
+}
+
+function tonla(metin){
+  let t = 0;
+  for (const k of metin) t = (t * 31 + k.charCodeAt(0)) % 360;
+  return `hsl(${t} 58% 46%)`;
+}
+
+function yorum(d){
+  const fark = Math.abs(d.gercek - d.tahmin);
+  if (Math.abs(d.hata) <= 5)
+    return "Model bu videoyu neredeyse tam tutturdu — ilk gün eğrisi 7. güne kadar bozulmadan devam etmiş.";
+  if (d.hata > 0)
+    return `Model ${bicim.format(fark)} fazla tahmin etti. Video ilk gün gösterdiği hızı sonraki günlerde koruyamamış.`;
+  return `Model ${bicim.format(fark)} eksik tahmin etti. Video ilk 24 saatten sonra hız kazanmış — bu sinyal tahmin anında henüz mevcut değildi.`;
+}
+
+/* eksen */
+const eksen = document.getElementById("eksen");
+[1000, 10000, 100000, 500000].forEach(v => {
+  const s = document.createElement("span");
+  s.textContent = kisa(v);
+  const p = konum(v);
+  s.style.left = p + "%";
+  if (p > 95) s.style.transform = "translateX(-100%)";
+  if (p < 3) s.style.transform = "translateX(0)";
+  eksen.appendChild(s);
+});
+
+/* satırlar */
+const liste = document.getElementById("satirlar");
+
+VERI.forEach((d, i) => {
+  const a = konum(d.tahmin), b = konum(d.gercek);
+  const sol = Math.min(a, b), gen = Math.abs(b - a);
+  const c = renk(d.hata);
+  const ton = tonla(d.kanal);
+
+  const avatar = d.foto
+    ? `<img class="avatar" src="${d.foto}" alt="" style="--halka:${c}" loading="lazy">`
+    : `<span class="avatar" style="--halka:${c};background:${ton}" aria-hidden="true">${basHarf(d.kanal)}</span>`;
+
+  const li = document.createElement("li");
+  li.className = "satir";
+  li.style.animationDelay = (i * 45) + "ms";
+  li.innerHTML = `
+    <button class="dugme" aria-expanded="false" aria-controls="detay-${i}">
+      <div class="satir-ust">
+        ${avatar}
+        <span class="kanal">${d.kanal}</span>
+        <span class="rozet" style="background:${c}">${yzd(d.hata)}</span>
+      </div>
+      <div class="pist">
+        <span class="mesafe" style="left:${sol}%;width:${gen}%;background:${c};
+          --kaynak:${a <= b ? "left" : "right"};animation-delay:${180 + i * 45}ms"></span>
+        <span class="nokta tahmin" style="left:${a}%"></span>
+        <span class="nokta gercek" style="left:${b}%;animation-delay:${560 + i * 45}ms"></span>
+      </div>
+    </button>
+    <div class="detay" id="detay-${i}">
+      <dl class="sayilar">
+        <div><dt>24. saat</dt><dd>${bicim.format(d.v24)}</dd></div>
+        <div><dt>Tahmin</dt><dd style="color:var(--tahmin)">${bicim.format(d.tahmin)}</dd></div>
+        <div><dt>Gerçek</dt><dd>${bicim.format(d.gercek)}</dd></div>
+        <div><dt>Sapma</dt><dd style="color:${c}">${yzd(d.hata)}</dd></div>
+      </dl>
+      <p class="yorum">${yorum(d)}</p>
+      <div class="baglantilar">
+        <a href="https://www.youtube.com/watch?v=${d.video_id}" target="_blank" rel="noopener">Videoyu aç ↗</a>
+        <a class="ikincil" href="https://www.youtube.com/channel/${d.kanal_id}" target="_blank" rel="noopener">${d.kanal} kanalı ↗</a>
+      </div>
+    </div>`;
+
+  const dugme = li.querySelector(".dugme");
+  dugme.addEventListener("click", () => {
+    const acik = li.classList.toggle("acik");
+    dugme.setAttribute("aria-expanded", acik);
+  });
+
+  /* fotoğraf yüklenmezse baş harflere düş */
+  const img = li.querySelector("img.avatar");
+  if (img) img.addEventListener("error", () => {
+    const yedek = document.createElement("span");
+    yedek.className = "avatar";
+    yedek.style.cssText = `--halka:${c};background:${ton}`;
+    yedek.setAttribute("aria-hidden", "true");
+    yedek.textContent = basHarf(d.kanal);
+    img.replaceWith(yedek);
+  });
+
+  liste.appendChild(li);
+});
+</script>
+</body>
+</html>
